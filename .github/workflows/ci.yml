@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, 'release/**', main]
+  pull_request:
+    branches: [develop, 'release/**', main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-build-test:
+    name: Backend (.NET 10 Build, Test & Security Audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore CollegeERP.sln
+
+      - name: Build Release solution
+        run: dotnet build CollegeERP.sln --no-restore --configuration Release
+
+      - name: Audit NuGet packages for known vulnerabilities
+        run: dotnet list CollegeERP.sln package --vulnerable --include-transitive
+
+      - name: Run automated unit and integration tests
+        run: >-
+          dotnet test CollegeERP.sln
+          --no-build
+          --configuration Release
+          --verbosity normal
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory ./TestResults
+
+      - name: Upload .NET test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-test-results
+          path: ./TestResults/**/*.trx
+          retention-days: 14
+
+  frontend-lint-test-build:
+    name: Frontend (Angular Lint, Vitest & Production Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/college-erp-web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: web/college-erp-web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run unit tests (Vitest)
+        run: npm test -- --watch=false
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Upload Angular production artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: angular-dist
+          path: web/college-erp-web/dist/college-erp-web
+          retention-days: 7
+
+  ef-migration-verify:
+    name: EF Core SQL Migration Script Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+
+      - name: Restore tools and packages
+        run: |
+          dotnet tool restore
+          dotnet restore src/CollegeERP.Api/CollegeERP.Api.csproj
+
+      - name: Generate idempotent SQL Server migration script
+        run: |
+          dotnet ef migrations script --idempotent \
+            --project src/CollegeERP.Infrastructure/CollegeERP.Infrastructure.csproj \
+            --startup-project src/CollegeERP.Api/CollegeERP.Api.csproj \
+            --output ./artifacts/ef-migrations-idempotent.sql
+
+      - name: Upload verified SQL migration artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ef-migration-sql
+          path: ./artifacts/ef-migrations-idempotent.sql
+          retention-days: 14
+
+  docker-build-verify:
+    name: Container Build Verification (API, Worker, Web)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - service: api
+            dockerfile: docker/api.Dockerfile
+          - service: worker
+            dockerfile: docker/worker.Dockerfile
+          - service: web
+            dockerfile: docker/web.Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build ${{ matrix.service }} container image (verify only)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          tags: collegeerp-${{ matrix.service }}:ci-${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}

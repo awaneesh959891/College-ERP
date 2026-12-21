@@ -1,0 +1,210 @@
+name: Deploy CollegeERP Environment
+description: Runs optional idempotent EF Core migrations, deploys API/Worker/Web containers, and executes post-deploy health smoke checks.
+
+inputs:
+  env_name:
+    description: Target environment (dev, qa, uat, prod)
+    required: true
+  image_tag:
+    description: Immutable GHCR image tag to deploy
+    required: true
+  registry:
+    description: Container registry host
+    required: true
+  image_prefix:
+    description: Registry owner/prefix in lowercase
+    required: true
+  skip_migrations:
+    description: Set to 'true' to skip SQL migration execution
+    required: false
+    default: 'false'
+  deploy_strategy:
+    description: "Deployment strategy: azure-container-apps | docker-ssh | webhook | dry-run"
+    required: false
+    default: 'dry-run'
+  app_url:
+    description: Environment frontend base URL
+    required: false
+    default: ''
+  api_health_url:
+    description: Environment API health endpoint URL
+    required: false
+    default: ''
+  sql_connection_string:
+    description: Environment SQL Server connection string
+    required: false
+    default: ''
+  deploy_webhook_url:
+    description: Webhook endpoint if deploy_strategy=webhook
+    required: false
+    default: ''
+  ssh_host:
+    description: Target SSH host if deploy_strategy=docker-ssh
+    required: false
+    default: ''
+  ssh_user:
+    description: Target SSH username if deploy_strategy=docker-ssh
+    required: false
+    default: ''
+  ssh_key:
+    description: Target SSH private key if deploy_strategy=docker-ssh
+    required: false
+    default: ''
+  azure_credentials:
+    description: Azure Service Principal JSON if deploy_strategy=azure-container-apps
+    required: false
+    default: ''
+  azure_resource_group:
+    description: Azure Resource Group name
+    required: false
+    default: ''
+  azure_api_app:
+    description: Azure Container App name for API
+    required: false
+    default: ''
+  azure_worker_app:
+    description: Azure Container App name for Worker
+    required: false
+    default: ''
+  azure_web_app:
+    description: Azure Container App name for Web
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Download EF Core idempotent migration script
+      uses: actions/download-artifact@v4
+      continue-on-error: true
+      with:
+        name: release-migrations-${{ inputs.image_tag }}
+        path: ./release-artifacts
+
+    - name: Apply EF Core idempotent SQL migrations
+      shell: bash
+      env:
+        SQL_CONN: ${{ inputs.sql_connection_string }}
+        SKIP_MIG: ${{ inputs.skip_migrations }}
+        ENV_NAME: ${{ inputs.env_name }}
+      run: |
+        if [ "$SKIP_MIG" = "true" ]; then
+          echo "Skipping EF Core SQL migrations because skip_migrations=true."
+          exit 0
+        fi
+        if [ -z "$SQL_CONN" ]; then
+          echo "::notice::SQL_CONNECTION_STRING secret is not configured for '$ENV_NAME'. Skipping automated SQL execution."
+          exit 0
+        fi
+        if [ ! -f "./release-artifacts/ef-migrations-idempotent.sql" ]; then
+          echo "::warning::No ef-migrations-idempotent.sql artifact found for tag ${{ inputs.image_tag }}. Relying on API startup migration or manual SQL."
+          exit 0
+        fi
+        echo "Installing sqlcmd (go-sqlcmd) and applying idempotent migration script to $ENV_NAME..."
+        curl -fsSL https://github.com/microsoft/go-sqlcmd/releases/latest/download/sqlcmd-linux-amd64.tar.bz2 | tar -xjf - -C /usr/local/bin sqlcmd
+        sqlcmd --connection-string "$SQL_CONN" -i ./release-artifacts/ef-migrations-idempotent.sql
+
+    - name: Execute deployment strategy
+      shell: bash
+      env:
+        STRATEGY: ${{ inputs.deploy_strategy }}
+        ENV_NAME: ${{ inputs.env_name }}
+        TAG: ${{ inputs.image_tag }}
+        REG: ${{ inputs.registry }}
+        PREFIX: ${{ inputs.image_prefix }}
+        WEBHOOK_URL: ${{ inputs.deploy_webhook_url }}
+        SSH_HOST: ${{ inputs.ssh_host }}
+        SSH_USER: ${{ inputs.ssh_user }}
+        SSH_KEY: ${{ inputs.ssh_key }}
+        AZ_CREDS: ${{ inputs.azure_credentials }}
+        AZ_RG: ${{ inputs.azure_resource_group }}
+        AZ_API: ${{ inputs.azure_api_app }}
+        AZ_WORKER: ${{ inputs.azure_worker_app }}
+        AZ_WEB: ${{ inputs.azure_web_app }}
+      run: |
+        API_IMAGE="${REG}/${PREFIX}/collegeerp-api:${TAG}"
+        WORKER_IMAGE="${REG}/${PREFIX}/collegeerp-worker:${TAG}"
+        WEB_IMAGE="${REG}/${PREFIX}/collegeerp-web:${TAG}"
+        echo "Environment: $ENV_NAME | Strategy: ${STRATEGY:-dry-run}"
+        echo "API Image:    $API_IMAGE"
+        echo "Worker Image: $WORKER_IMAGE"
+        echo "Web Image:    $WEB_IMAGE"
+
+        case "${STRATEGY:-dry-run}" in
+          azure-container-apps)
+            if [ -z "$AZ_CREDS" ] || [ -z "$AZ_RG" ]; then
+              echo "::error::DEPLOY_STRATEGY=azure-container-apps requires AZURE_CREDENTIALS secret and AZURE_RESOURCE_GROUP variable."
+              exit 1
+            fi
+            TMP_AZ=$(mktemp)
+            printf '%s' "$AZ_CREDS" > "$TMP_AZ"
+            az login --service-principal \
+              --username "$(jq -r .clientId "$TMP_AZ")" \
+              --password "$(jq -r .clientSecret "$TMP_AZ")" \
+              --tenant "$(jq -r .tenantId "$TMP_AZ")" \
+              --output none
+            rm -f "$TMP_AZ"
+            [ -n "$AZ_API" ] && az containerapp update --name "$AZ_API" --resource-group "$AZ_RG" --image "$API_IMAGE" --output none
+            [ -n "$AZ_WORKER" ] && az containerapp update --name "$AZ_WORKER" --resource-group "$AZ_RG" --image "$WORKER_IMAGE" --output none
+            [ -n "$AZ_WEB" ] && az containerapp update --name "$AZ_WEB" --resource-group "$AZ_RG" --image "$WEB_IMAGE" --output none
+            ;;
+          docker-ssh)
+            if [ -z "$SSH_HOST" ] || [ -z "$SSH_USER" ] || [ -z "$SSH_KEY" ]; then
+              echo "::error::DEPLOY_STRATEGY=docker-ssh requires SSH_HOST, SSH_USER, and SSH_KEY secrets."
+              exit 1
+            fi
+            mkdir -p ~/.ssh
+            printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+            chmod 600 ~/.ssh/deploy_key
+            ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" \
+              "cd /opt/collegeerp/${ENV_NAME} && export IMAGE_TAG=${TAG} && docker compose pull api worker web && docker compose up -d --remove-orphans"
+            rm -f ~/.ssh/deploy_key
+            ;;
+          webhook)
+            if [ -z "$WEBHOOK_URL" ]; then
+              echo "::error::DEPLOY_STRATEGY=webhook requires DEPLOY_WEBHOOK_URL secret."
+              exit 1
+            fi
+            curl -fsS -X POST "$WEBHOOK_URL" \
+              -H "Content-Type: application/json" \
+              -d "{\"environment\":\"${ENV_NAME}\",\"imageTag\":\"${TAG}\",\"apiImage\":\"${API_IMAGE}\",\"workerImage\":\"${WORKER_IMAGE}\",\"webImage\":\"${WEB_IMAGE}\"}"
+            ;;
+          *)
+            echo "::notice::DEPLOY_STRATEGY is 'dry-run' (no target cloud/SSH secrets configured yet for '$ENV_NAME'). Verified image references and approval gate."
+            ;;
+        esac
+
+    - name: Verify API health endpoint (post-deploy smoke check)
+      shell: bash
+      env:
+        HEALTH_URL: ${{ inputs.api_health_url }}
+      run: |
+        if [ -z "$HEALTH_URL" ]; then
+          echo "API_HEALTH_URL variable not set; skipping HTTP smoke probe."
+          exit 0
+        fi
+        echo "Probing $HEALTH_URL ..."
+        curl -fsS --retry 5 --retry-delay 6 "$HEALTH_URL"
+        echo ""
+        echo "Health smoke check succeeded."
+
+    - name: Publish deployment summary
+      shell: bash
+      env:
+        ENV_NAME: ${{ inputs.env_name }}
+        TAG: ${{ inputs.image_tag }}
+        APP_URL: ${{ inputs.app_url }}
+        STRATEGY: ${{ inputs.deploy_strategy }}
+      run: |
+        {
+          echo "### CollegeERP Deployment Summary (${ENV_NAME^^})"
+          echo "| Field | Value |"
+          echo "| --- | --- |"
+          echo "| Environment | \`${ENV_NAME}\` |"
+          echo "| Strategy | \`${STRATEGY:-dry-run}\` |"
+          echo "| Image Tag | \`${TAG}\` |"
+          echo "| Commit SHA | \`${GITHUB_SHA}\` |"
+          echo "| Application URL | ${APP_URL:-Not configured} |"
+          echo "| Approved / Triggered By | @${GITHUB_ACTOR} |"
+        } >> "$GITHUB_STEP_SUMMARY"

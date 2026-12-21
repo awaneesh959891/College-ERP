@@ -1,0 +1,286 @@
+@use './styles/tokens';
+@use './styles/themes';
+@use './styles/animations';
+
+@layer tailwind-base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: var(--leading-normal);
+    color: var(--text-primary);
+    background-color: var(--surface-canvas);
+    background-image: var(--canvas-ambient);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-focus-ring);
+  }
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+/* ============================================================================
+   Uniform Form Control Alignment across All 18 ERP Modules
+   ============================================================================ */
+.p-inputtext,
+.p-select,
+.p-multiselect,
+.p-datepicker .p-inputtext,
+.p-inputnumber-input,
+.p-password-input {
+  min-height: 2.35rem;
+  border-radius: var(--radius-md);
+  vertical-align: middle;
+}
+
+.p-select,
+.p-multiselect,
+.p-inputnumber,
+.p-password,
+.p-datepicker {
+  max-width: 100%;
+}
+
+.p-inputnumber.w-full,
+.p-inputnumber.w-full .p-inputnumber-input,
+.p-password.w-full,
+.p-password.w-full .p-password-input,
+.p-select.w-full,
+.p-multiselect.w-full,
+.p-datepicker.w-full,
+.p-datepicker.w-full input {
+  width: 100%;
+}
+
+.p-select-label {
+  display: flex;
+  align-items: center;
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='file']).erp-input,
+select.erp-select,
+textarea.erp-textarea {
+  background-color: var(--surface-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  min-height: 2.35rem;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='file']).erp-input:focus,
+select.erp-select:focus,
+textarea.erp-textarea:focus {
+  border-color: var(--brand-primary);
+  box-shadow: var(--shadow-focus-ring);
+  outline: none;
+}
+
+/* ============================================================================
+   Sharp Enterprise ERP Workspace Tabs (PrimeNG v21 <p-tabs>)
+   ============================================================================ */
+.p-tabs {
+  width: 100%;
+}
+
+.p-tablist {
+  background: var(--surface-subtle) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-md) !important;
+  padding: 0.25rem !important;
+  margin-bottom: 0.75rem;
+}
+
+.p-tablist-content {
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.p-tablist-tab-list {
+  background: transparent !important;
+  border: 0 !important;
+  gap: 0.25rem;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.p-tab {
+  border-radius: 5px !important;
+  padding: 0.45rem 0.85rem !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  color: var(--text-secondary) !important;
+  border: 0 !important;
+  background: transparent !important;
+  white-space: nowrap;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.4rem;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.p-tab:not(.p-tab-active):hover {
+  background: var(--surface-card) !important;
+  color: var(--text-primary) !important;
+}
+
+.p-tab.p-tab-active {
+  background: var(--brand-primary) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(15, 118, 110, 0.25) !important;
+}
+
+.p-tablist-active-bar {
+  display: none !important;
+}
+
+.p-tablist-nav-button {
+  background: var(--surface-card) !important;
+  color: var(--text-secondary) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 8px !important;
+  width: 2rem !important;
+}
+
+.p-tabpanels {
+  background: transparent !important;
+  padding: 0.5rem 0 0 0 !important;
+  color: var(--text-primary);
+}
+
+.p-tabpanel {
+  padding: 0 !important;
+}
+
+/* ============================================================================
+   Enterprise ERP DataTables, Buttons, Dialogs & Scrollbars
+   ============================================================================ */
+.p-datatable-thead > tr > th {
+  background: var(--surface-subtle) !important;
+  color: var(--text-muted) !important;
+  font-size: 0.6875rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  padding: 0.65rem 0.85rem !important;
+}
+
+.p-datatable-tbody > tr > td {
+  padding: 0.65rem 0.85rem !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  font-size: 0.8125rem;
+}
+
+.p-datatable-tbody > tr:hover > td {
+  background: var(--surface-hover) !important;
+}
+
+.p-datatable-table th,
+.p-datatable-table td {
+  vertical-align: middle;
+}
+
+.p-button {
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  transition:
+    transform var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.p-button:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+.p-drawer {
+  background: var(--surface-card) !important;
+  color: var(--text-primary) !important;
+  pointer-events: auto !important;
+  box-shadow: var(--shadow-lg);
+}
+
+.p-dialog-mask {
+  padding: 1rem;
+  backdrop-filter: blur(2px);
+}
+
+.p-dialog {
+  background: var(--surface-card) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-xl);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto !important;
+}
+
+.p-dialog.p-dialog-maximized {
+  max-height: 100vh !important;
+  width: 100vw !important;
+  border-radius: 0 !important;
+}
+
+.p-dialog-header {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 1rem 1.25rem !important;
+  flex-shrink: 0;
+}
+
+.p-dialog-content {
+  padding: 1.25rem !important;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.p-dialog-footer {
+  border-top: 1px solid var(--border-subtle);
+  padding: 0.85rem 1.25rem !important;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: var(--radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}

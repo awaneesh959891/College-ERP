@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <RootNamespace>CollegeERP.Worker</RootNamespace>
+    <AssemblyName>CollegeERP.Worker</AssemblyName>
+    <UserSecretsId>college-erp-worker-f55e5a7e-18bd-4bdc-bbbc</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CollegeERP.Application\CollegeERP.Application.csproj" />
+    <ProjectReference Include="..\CollegeERP.Infrastructure\CollegeERP.Infrastructure.csproj" />
+    <ProjectReference Include="..\CollegeERP.ServiceDefaults\CollegeERP.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Enrichers.Environment" />
+    <PackageReference Include="Serilog.Enrichers.Thread" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+  </ItemGroup>
+</Project>

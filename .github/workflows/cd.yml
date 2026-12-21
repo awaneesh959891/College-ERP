@@ -1,0 +1,298 @@
+name: CD (4-Environment DEV -> QA -> UAT -> PROD)
+
+on:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: Target environment to deploy
+        required: true
+        type: choice
+        options:
+          - dev
+          - qa
+          - uat
+          - prod
+        default: dev
+      image_tag:
+        description: Existing image tag to promote/rollback (leave empty to build from current commit)
+        required: false
+        type: string
+        default: ''
+      skip_migrations:
+        description: Skip EF Core SQL migration step
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: cd-${{ github.ref }}-${{ inputs.target_environment || 'pipeline' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-publish:
+    name: Build & Publish Immutable Containers + SQL Migrations
+    if: ${{ github.event_name == 'push' || inputs.image_tag == '' }}
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+      image_prefix: ${{ steps.meta.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute immutable tag and lowercase owner
+        id: meta
+        shell: bash
+        run: |
+          SHORT_SHA="${GITHUB_SHA::12}"
+          echo "tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "prefix=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+
+      - name: Generate idempotent EF Core SQL migration script
+        run: |
+          dotnet tool restore
+          dotnet restore src/CollegeERP.Api/CollegeERP.Api.csproj
+          dotnet ef migrations script --idempotent \
+            --project src/CollegeERP.Infrastructure/CollegeERP.Infrastructure.csproj \
+            --startup-project src/CollegeERP.Api/CollegeERP.Api.csproj \
+            --output ./artifacts/ef-migrations-idempotent.sql
+
+      - name: Upload release SQL migration artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-migrations-${{ steps.meta.outputs.tag }}
+          path: ./artifacts/ef-migrations-idempotent.sql
+          retention-days: 30
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push API container
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.prefix }}/collegeerp-api:${{ steps.meta.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.prefix }}/collegeerp-api:${{ github.ref_name }}
+          cache-from: type=gha,scope=cd-api
+          cache-to: type=gha,mode=max,scope=cd-api
+
+      - name: Build and push Worker container
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/worker.Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.prefix }}/collegeerp-worker:${{ steps.meta.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.prefix }}/collegeerp-worker:${{ github.ref_name }}
+          cache-from: type=gha,scope=cd-worker
+          cache-to: type=gha,mode=max,scope=cd-worker
+
+      - name: Build and push Angular Web container
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/web.Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.prefix }}/collegeerp-web:${{ steps.meta.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ steps.meta.outputs.prefix }}/collegeerp-web:${{ github.ref_name }}
+          cache-from: type=gha,scope=cd-web
+          cache-to: type=gha,mode=max,scope=cd-web
+
+  resolve-release:
+    name: Resolve Release Tag
+    needs: [build-and-publish]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.resolve.outputs.image_tag }}
+      image_prefix: ${{ steps.resolve.outputs.image_prefix }}
+    steps:
+      - id: resolve
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          BUILT_TAG: ${{ needs.build-and-publish.outputs.image_tag }}
+          BUILT_PREFIX: ${{ needs.build-and-publish.outputs.image_prefix }}
+        run: |
+          TAG="${INPUT_TAG:-$BUILT_TAG}"
+          PREFIX="${BUILT_PREFIX:-${GITHUB_REPOSITORY_OWNER,,}}"
+          if [ -z "$TAG" ]; then
+            echo "::error::Could not resolve release image_tag."
+            exit 1
+          fi
+          echo "image_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "image_prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+
+  deploy-dev:
+    name: Deploy to DEV
+    needs: [resolve-release]
+    if: >-
+      ${{
+        !failure() && !cancelled() && (
+          github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' && inputs.target_environment == 'dev')
+        )
+      }}
+    runs-on: ubuntu-latest
+    environment:
+      name: dev
+      url: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deploy-collegeerp
+        with:
+          env_name: dev
+          image_tag: ${{ needs.resolve-release.outputs.image_tag }}
+          registry: ${{ env.REGISTRY }}
+          image_prefix: ${{ needs.resolve-release.outputs.image_prefix }}
+          skip_migrations: ${{ inputs.skip_migrations || 'false' }}
+          deploy_strategy: ${{ vars.DEPLOY_STRATEGY || 'dry-run' }}
+          app_url: ${{ vars.APP_URL }}
+          api_health_url: ${{ vars.API_HEALTH_URL }}
+          sql_connection_string: ${{ secrets.SQL_CONNECTION_STRING }}
+          deploy_webhook_url: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          ssh_host: ${{ secrets.SSH_HOST }}
+          ssh_user: ${{ secrets.SSH_USER }}
+          ssh_key: ${{ secrets.SSH_KEY }}
+          azure_credentials: ${{ secrets.AZURE_CREDENTIALS }}
+          azure_resource_group: ${{ vars.AZURE_RESOURCE_GROUP }}
+          azure_api_app: ${{ vars.AZURE_API_APP }}
+          azure_worker_app: ${{ vars.AZURE_WORKER_APP }}
+          azure_web_app: ${{ vars.AZURE_WEB_APP }}
+
+  deploy-qa:
+    name: Deploy to QA
+    needs: [resolve-release, deploy-dev]
+    if: >-
+      ${{
+        !failure() && !cancelled() && (
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.target_environment == 'qa')
+        )
+      }}
+    runs-on: ubuntu-latest
+    environment:
+      name: qa
+      url: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deploy-collegeerp
+        with:
+          env_name: qa
+          image_tag: ${{ needs.resolve-release.outputs.image_tag }}
+          registry: ${{ env.REGISTRY }}
+          image_prefix: ${{ needs.resolve-release.outputs.image_prefix }}
+          skip_migrations: ${{ inputs.skip_migrations || 'false' }}
+          deploy_strategy: ${{ vars.DEPLOY_STRATEGY || 'dry-run' }}
+          app_url: ${{ vars.APP_URL }}
+          api_health_url: ${{ vars.API_HEALTH_URL }}
+          sql_connection_string: ${{ secrets.SQL_CONNECTION_STRING }}
+          deploy_webhook_url: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          ssh_host: ${{ secrets.SSH_HOST }}
+          ssh_user: ${{ secrets.SSH_USER }}
+          ssh_key: ${{ secrets.SSH_KEY }}
+          azure_credentials: ${{ secrets.AZURE_CREDENTIALS }}
+          azure_resource_group: ${{ vars.AZURE_RESOURCE_GROUP }}
+          azure_api_app: ${{ vars.AZURE_API_APP }}
+          azure_worker_app: ${{ vars.AZURE_WORKER_APP }}
+          azure_web_app: ${{ vars.AZURE_WEB_APP }}
+
+  deploy-uat:
+    name: Deploy to UAT
+    needs: [resolve-release, deploy-qa]
+    if: >-
+      ${{
+        !failure() && !cancelled() && (
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.target_environment == 'uat')
+        )
+      }}
+    runs-on: ubuntu-latest
+    environment:
+      name: uat
+      url: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deploy-collegeerp
+        with:
+          env_name: uat
+          image_tag: ${{ needs.resolve-release.outputs.image_tag }}
+          registry: ${{ env.REGISTRY }}
+          image_prefix: ${{ needs.resolve-release.outputs.image_prefix }}
+          skip_migrations: ${{ inputs.skip_migrations || 'false' }}
+          deploy_strategy: ${{ vars.DEPLOY_STRATEGY || 'dry-run' }}
+          app_url: ${{ vars.APP_URL }}
+          api_health_url: ${{ vars.API_HEALTH_URL }}
+          sql_connection_string: ${{ secrets.SQL_CONNECTION_STRING }}
+          deploy_webhook_url: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          ssh_host: ${{ secrets.SSH_HOST }}
+          ssh_user: ${{ secrets.SSH_USER }}
+          ssh_key: ${{ secrets.SSH_KEY }}
+          azure_credentials: ${{ secrets.AZURE_CREDENTIALS }}
+          azure_resource_group: ${{ vars.AZURE_RESOURCE_GROUP }}
+          azure_api_app: ${{ vars.AZURE_API_APP }}
+          azure_worker_app: ${{ vars.AZURE_WORKER_APP }}
+          azure_web_app: ${{ vars.AZURE_WEB_APP }}
+
+  deploy-prod:
+    name: Deploy to PROD (Requires Owner Approval)
+    needs: [resolve-release, deploy-uat]
+    if: >-
+      ${{
+        !failure() && !cancelled() && (
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.target_environment == 'prod')
+        )
+      }}
+    runs-on: ubuntu-latest
+    environment:
+      name: prod
+      url: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deploy-collegeerp
+        with:
+          env_name: prod
+          image_tag: ${{ needs.resolve-release.outputs.image_tag }}
+          registry: ${{ env.REGISTRY }}
+          image_prefix: ${{ needs.resolve-release.outputs.image_prefix }}
+          skip_migrations: ${{ inputs.skip_migrations || 'false' }}
+          deploy_strategy: ${{ vars.DEPLOY_STRATEGY || 'dry-run' }}
+          app_url: ${{ vars.APP_URL }}
+          api_health_url: ${{ vars.API_HEALTH_URL }}
+          sql_connection_string: ${{ secrets.SQL_CONNECTION_STRING }}
+          deploy_webhook_url: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          ssh_host: ${{ secrets.SSH_HOST }}
+          ssh_user: ${{ secrets.SSH_USER }}
+          ssh_key: ${{ secrets.SSH_KEY }}
+          azure_credentials: ${{ secrets.AZURE_CREDENTIALS }}
+          azure_resource_group: ${{ vars.AZURE_RESOURCE_GROUP }}
+          azure_api_app: ${{ vars.AZURE_API_APP }}
+          azure_worker_app: ${{ vars.AZURE_WORKER_APP }}
+          azure_web_app: ${{ vars.AZURE_WEB_APP }}

@@ -1,0 +1,199 @@
+// ============================================================================
+// Enterprise Light & Dark Theme Palettes (UKG / Haufe / PeopleDoc Inspired)
+// ============================================================================
+
+:root {
+  color-scheme: light;
+
+  // Crisp Enterprise ERP Surfaces
+  --surface-canvas: #eef2f6;
+  --surface-sidebar: #0f1e2e;
+  --surface-topbar: #ffffff;
+  --surface-card: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-muted: #e5ecf3;
+  --surface-subtle: #f5f8fb;
+  --surface-hover: #eef6f5;
+  --surface-active: #e2f5f2;
+  --surface-ground: var(--surface-canvas);
+  --surface-border: var(--border-subtle);
+  --surface-section: var(--surface-subtle);
+
+  // Dark Executive Navigation Rail Tokens
+  --erp-rail-bg: #0f1e2e;
+  --erp-rail-hover: rgba(255, 255, 255, 0.08);
+  --erp-rail-active: rgba(20, 184, 166, 0.18);
+  --erp-rail-border: rgba(148, 163, 184, 0.16);
+  --erp-rail-text: #cbd5e1;
+  --erp-rail-text-active: #ffffff;
+  --erp-rail-muted: #7e95ad;
+
+  // Typography Contrast
+  --text-primary: #0f2942;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+  --text-brand: #0f766e;
+  --brand-primary: #0f766e;
+
+  // Borders
+  --border-subtle: #dbe3ec;
+  --border-default: #c3d0de;
+  --border-strong: #94a3b8;
+  --border-brand: rgba(15, 118, 110, 0.42);
+
+  // Shadows
+  --shadow-xs: 0 1px 2px rgba(15, 41, 66, 0.04);
+  --shadow-sm: 0 2px 6px rgba(15, 41, 66, 0.05), 0 1px 2px rgba(15, 118, 110, 0.04);
+  --shadow-md: 0 8px 20px -4px rgba(15, 41, 66, 0.08), 0 2px 6px -1px rgba(15, 118, 110, 0.05);
+  --shadow-lg: 0 18px 38px -8px rgba(15, 41, 66, 0.14), 0 6px 14px -3px rgba(15, 118, 110, 0.08);
+  --shadow-focus-ring: 0 0 0 3px rgba(13, 148, 136, 0.25);
+
+  // Semantic Status Tokens
+  --status-success-bg: #ecfdf5;
+  --status-success-border: #6ee7b7;
+  --status-success-text: #047857;
+
+  --status-warning-bg: #fffbeb;
+  --status-warning-border: #fcd34d;
+  --status-warning-text: #b45309;
+
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #fca5a5;
+  --status-danger-text: #b91c1c;
+
+  --status-info-bg: #eff6ff;
+  --status-info-border: #93c5fd;
+  --status-info-text: #1d4ed8;
+
+  // Balanced People-Ops Accent Tints
+  --tint-indigo-bg: #eff6ff;
+  --tint-indigo-text: #1d4ed8;
+  --tint-indigo-border: #bfdbfe;
+
+  --tint-violet-bg: #f0fdfa;
+  --tint-violet-text: #0f766e;
+  --tint-violet-border: #99f6e4;
+
+  --tint-cyan-bg: #ecfeff;
+  --tint-cyan-text: #0e7490;
+  --tint-cyan-border: #a5f3fc;
+
+  --tint-emerald-bg: #ecfdf5;
+  --tint-emerald-text: #047857;
+  --tint-emerald-border: #a7f3d0;
+
+  --tint-amber-bg: #fffbeb;
+  --tint-amber-text: #b45309;
+  --tint-amber-border: #fde68a;
+
+  --tint-rose-bg: #fff1f2;
+  --tint-rose-text: #be123c;
+  --tint-rose-border: #fecdd3;
+
+  // Flat Enterprise ERP Canvas & Crisp Executive Gradients
+  --canvas-ambient: none;
+  --gradient-hero: linear-gradient(135deg, rgba(15, 41, 66, 0.04) 0%, rgba(15, 118, 110, 0.05) 100%);
+  --gradient-hero-banner: linear-gradient(125deg, #0f2942 0%, #0f766e 56%, #0369a1 100%);
+  --gradient-brand: linear-gradient(135deg, #0f766e 0%, #0d9488 55%, #0284c7 100%);
+  --gradient-indigo: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
+  --gradient-violet: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+  --gradient-cyan: linear-gradient(135deg, #0284c7 0%, #06b6d4 100%);
+  --gradient-emerald: linear-gradient(135deg, #059669 0%, #10b981 100%);
+  --gradient-amber: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+  --gradient-rose: linear-gradient(135deg, #e11d48 0%, #f43f5e 100%);
+}
+
+:root.app-dark {
+  color-scheme: dark;
+
+  --surface-canvas: #0b121b;
+  --surface-sidebar: #080f18;
+  --surface-topbar: #0f1824;
+  --surface-card: #131f2e;
+  --surface-elevated: #18273a;
+  --surface-muted: #182536;
+  --surface-subtle: #111c29;
+  --surface-hover: #1b2c40;
+  --surface-active: rgba(20, 184, 166, 0.16);
+  --surface-ground: var(--surface-canvas);
+  --surface-border: var(--border-subtle);
+  --surface-section: var(--surface-subtle);
+
+  --erp-rail-bg: #080f18;
+  --erp-rail-hover: rgba(255, 255, 255, 0.07);
+  --erp-rail-active: rgba(20, 184, 166, 0.2);
+  --erp-rail-border: rgba(148, 163, 184, 0.14);
+  --erp-rail-text: #cbd5e1;
+  --erp-rail-text-active: #ffffff;
+  --erp-rail-muted: #647b93;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #a8b9cf;
+  --text-muted: #788da8;
+  --text-inverse: #0f172a;
+  --text-brand: #2dd4bf;
+  --brand-primary: #14b8a6;
+
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-default: rgba(148, 163, 184, 0.28);
+  --border-strong: rgba(148, 163, 184, 0.44);
+  --border-brand: rgba(45, 212, 191, 0.45);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 10px 24px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 20px 44px rgba(0, 0, 0, 0.62);
+  --shadow-focus-ring: 0 0 0 3px rgba(45, 212, 191, 0.32);
+
+  --status-success-bg: rgba(16, 185, 129, 0.14);
+  --status-success-border: rgba(16, 185, 129, 0.34);
+  --status-success-text: #34d399;
+
+  --status-warning-bg: rgba(245, 158, 11, 0.14);
+  --status-warning-border: rgba(245, 158, 11, 0.34);
+  --status-warning-text: #fbbf24;
+
+  --status-danger-bg: rgba(239, 68, 68, 0.14);
+  --status-danger-border: rgba(239, 68, 68, 0.34);
+  --status-danger-text: #f87171;
+
+  --status-info-bg: rgba(59, 130, 246, 0.14);
+  --status-info-border: rgba(59, 130, 246, 0.34);
+  --status-info-text: #60a5fa;
+
+  --tint-indigo-bg: rgba(59, 130, 246, 0.16);
+  --tint-indigo-text: #93c5fd;
+  --tint-indigo-border: rgba(96, 165, 250, 0.32);
+
+  --tint-violet-bg: rgba(20, 184, 166, 0.16);
+  --tint-violet-text: #5eead4;
+  --tint-violet-border: rgba(45, 212, 191, 0.32);
+
+  --tint-cyan-bg: rgba(6, 182, 212, 0.15);
+  --tint-cyan-text: #67e8f9;
+  --tint-cyan-border: rgba(34, 211, 238, 0.3);
+
+  --tint-emerald-bg: rgba(16, 185, 129, 0.15);
+  --tint-emerald-text: #6ee7b7;
+  --tint-emerald-border: rgba(52, 211, 153, 0.3);
+
+  --tint-amber-bg: rgba(245, 158, 11, 0.15);
+  --tint-amber-text: #fcd34d;
+  --tint-amber-border: rgba(251, 191, 36, 0.3);
+
+  --tint-rose-bg: rgba(244, 63, 94, 0.15);
+  --tint-rose-text: #fda4af;
+  --tint-rose-border: rgba(251, 113, 133, 0.3);
+
+  --canvas-ambient: none;
+  --gradient-hero: linear-gradient(135deg, rgba(15, 41, 66, 0.35) 0%, rgba(15, 118, 110, 0.2) 100%);
+  --gradient-hero-banner: linear-gradient(125deg, #0b1e33 0%, #0f5f5a 55%, #075985 100%);
+  --gradient-brand: linear-gradient(135deg, #0d9488 0%, #14b8a6 55%, #0ea5e9 100%);
+  --gradient-indigo: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  --gradient-violet: linear-gradient(135deg, #0d9488 0%, #2dd4bf 100%);
+  --gradient-cyan: linear-gradient(135deg, #0284c7 0%, #22d3ee 100%);
+  --gradient-emerald: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+  --gradient-amber: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%);
+  --gradient-rose: linear-gradient(135deg, #f43f5e 0%, #fb7185 100%);
+}

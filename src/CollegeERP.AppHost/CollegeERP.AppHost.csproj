@@ -1,0 +1,21 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>CollegeERP.AppHost</RootNamespace>
+    <AssemblyName>CollegeERP.AppHost</AssemblyName>
+    <UserSecretsId>college-erp-apphost-f55e5a7e-18bd-4bdc-bbbc</UserSecretsId>
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CollegeERP.Api\CollegeERP.Api.csproj" />
+    <ProjectReference Include="..\CollegeERP.Worker\CollegeERP.Worker.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.JavaScript" />
+    <PackageReference Include="Aspire.Hosting.Redis" />
+    <PackageReference Include="Aspire.Hosting.SqlServer" />
+  </ItemGroup>
+</Project>

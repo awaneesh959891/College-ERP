@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>CollegeERP.Domain</RootNamespace>
+    <AssemblyName>CollegeERP.Domain</AssemblyName>
+  </PropertyGroup>
+</Project>
